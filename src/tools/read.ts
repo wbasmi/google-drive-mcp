@@ -92,7 +92,9 @@ async function runFileList(params: {
 function buildListQuery(folderId?: string, query?: string): string | undefined {
   const clauses: string[] = [];
   if (folderId) clauses.push(`'${folderId}' in parents`);
-  if (query) clauses.push(query);
+  // Wrap the caller's raw query so an internal `or` cannot escape the folder
+  // constraint: `'X' in parents and (a or b)` rather than `... and a or b`.
+  if (query) clauses.push(`(${query})`);
   if (clauses.length === 0) return undefined;
   return clauses.join(' and ');
 }
