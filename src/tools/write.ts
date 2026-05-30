@@ -12,6 +12,14 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { drive_v3 } from 'googleapis';
 import { getDriveClient, withDriveError, type McpResult } from '../drive-client.js';
 
+const FOLDER_MIME_TYPE = 'application/vnd.google-apps.folder';
+
+/** Fields requested for file responses, shared across the write tools. */
+const FILE_FIELDS = 'id, name, mimeType, webViewLink, size, parents';
+
+/** Fields requested for folder responses. */
+const FOLDER_FIELDS = 'id, name, webViewLink, parents';
+
 /**
  * Adapt the shared McpResult to the SDK's CallToolResult shape. The two are
  * structurally identical except CallToolResult carries an index signature; this
@@ -20,14 +28,6 @@ import { getDriveClient, withDriveError, type McpResult } from '../drive-client.
 function toToolResult(result: Promise<McpResult>): Promise<CallToolResult> {
   return result as Promise<CallToolResult>;
 }
-
-const FOLDER_MIME_TYPE = 'application/vnd.google-apps.folder';
-
-/** Fields requested for file responses, shared across the write tools. */
-const FILE_FIELDS = 'id, name, mimeType, webViewLink, size, parents';
-
-/** Fields requested for folder responses. */
-const FOLDER_FIELDS = 'id, name, webViewLink, parents';
 
 /**
  * Render a Drive file resource as pretty-printed JSON for the tool response.
@@ -87,26 +87,27 @@ export function registerWriteTools(server: McpServer): void {
     async ({ name, content, mimeType, parentId }) =>
       toToolResult(
         withDriveError(
-        async () => {
-          const drive = getDriveClient();
-          const resolvedMimeType = mimeType ?? 'text/plain';
-          const res = await drive.files.create({
-            requestBody: {
-              name,
-              mimeType: resolvedMimeType,
-              ...(parentId ? { parents: [parentId] } : {}),
-            },
-            media: {
-              mimeType: resolvedMimeType,
-              body: Readable.from(content),
-            },
-            uploadType: 'multipart',
-            fields: FILE_FIELDS,
-          });
-          return res.data;
-        },
-        (file) => formatFile(file),
-      )),
+          async () => {
+            const drive = getDriveClient();
+            const resolvedMimeType = mimeType ?? 'text/plain';
+            const res = await drive.files.create({
+              requestBody: {
+                name,
+                mimeType: resolvedMimeType,
+                ...(parentId ? { parents: [parentId] } : {}),
+              },
+              media: {
+                mimeType: resolvedMimeType,
+                body: Readable.from(content),
+              },
+              uploadType: 'multipart',
+              fields: FILE_FIELDS,
+            });
+            return res.data;
+          },
+          (file) => formatFile(file),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -126,20 +127,21 @@ export function registerWriteTools(server: McpServer): void {
     async ({ fileId, content, mimeType }) =>
       toToolResult(
         withDriveError(
-        async () => {
-          const drive = getDriveClient();
-          const res = await drive.files.update({
-            fileId,
-            media: {
-              ...(mimeType ? { mimeType } : {}),
-              body: Readable.from(content),
-            },
-            fields: FILE_FIELDS,
-          });
-          return res.data;
-        },
-        (file) => formatFile(file),
-      )),
+          async () => {
+            const drive = getDriveClient();
+            const res = await drive.files.update({
+              fileId,
+              media: {
+                ...(mimeType ? { mimeType } : {}),
+                body: Readable.from(content),
+              },
+              fields: FILE_FIELDS,
+            });
+            return res.data;
+          },
+          (file) => formatFile(file),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -165,24 +167,25 @@ export function registerWriteTools(server: McpServer): void {
     async ({ fileId, name, addParentId, removeParentId, description, starred }) =>
       toToolResult(
         withDriveError(
-        async () => {
-          const drive = getDriveClient();
-          const requestBody: drive_v3.Schema$File = {};
-          if (name !== undefined) requestBody.name = name;
-          if (description !== undefined) requestBody.description = description;
-          if (starred !== undefined) requestBody.starred = starred;
+          async () => {
+            const drive = getDriveClient();
+            const requestBody: drive_v3.Schema$File = {};
+            if (name !== undefined) requestBody.name = name;
+            if (description !== undefined) requestBody.description = description;
+            if (starred !== undefined) requestBody.starred = starred;
 
-          const res = await drive.files.update({
-            fileId,
-            requestBody,
-            ...(addParentId ? { addParents: addParentId } : {}),
-            ...(removeParentId ? { removeParents: removeParentId } : {}),
-            fields: FILE_FIELDS,
-          });
-          return res.data;
-        },
-        (file) => formatFile(file),
-      )),
+            const res = await drive.files.update({
+              fileId,
+              requestBody,
+              ...(addParentId ? { addParents: addParentId } : {}),
+              ...(removeParentId ? { removeParents: removeParentId } : {}),
+              fields: FILE_FIELDS,
+            });
+            return res.data;
+          },
+          (file) => formatFile(file),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -201,20 +204,21 @@ export function registerWriteTools(server: McpServer): void {
     async ({ name, parentId }) =>
       toToolResult(
         withDriveError(
-        async () => {
-          const drive = getDriveClient();
-          const res = await drive.files.create({
-            requestBody: {
-              name,
-              mimeType: FOLDER_MIME_TYPE,
-              ...(parentId ? { parents: [parentId] } : {}),
-            },
-            fields: FOLDER_FIELDS,
-          });
-          return res.data;
-        },
-        (file) => formatFolder(file),
-      )),
+          async () => {
+            const drive = getDriveClient();
+            const res = await drive.files.create({
+              requestBody: {
+                name,
+                mimeType: FOLDER_MIME_TYPE,
+                ...(parentId ? { parents: [parentId] } : {}),
+              },
+              fields: FOLDER_FIELDS,
+            });
+            return res.data;
+          },
+          (file) => formatFolder(file),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -235,27 +239,27 @@ export function registerWriteTools(server: McpServer): void {
     async ({ fileId, permanent }) =>
       toToolResult(
         withDriveError(
-        async () => {
-          const drive = getDriveClient();
-          if (permanent === true) {
-            await drive.files.delete({ fileId });
-            return { success: true, message: 'File permanently deleted.' };
-          }
-          await drive.files.update({
-            fileId,
-            requestBody: { trashed: true },
-          });
-          return { success: true, message: 'File moved to trash.' };
-        },
-        (result) => JSON.stringify(result, null, 2),
-      )),
+          async () => {
+            const drive = getDriveClient();
+            if (permanent === true) {
+              await drive.files.delete({ fileId });
+              return { success: true, message: 'File permanently deleted.' };
+            }
+            await drive.files.update({
+              fileId,
+              requestBody: { trashed: true },
+            });
+            return { success: true, message: 'File moved to trash.' };
+          },
+          (result) => JSON.stringify(result, null, 2),
+        ),
+      ),
   );
 
   server.registerTool(
     'copy_file',
     {
-      description:
-        'Copy a Drive file to a destination folder, optionally renaming it.',
+      description: 'Copy a Drive file to a destination folder, optionally renaming it.',
       inputSchema: {
         fileId: z.string().describe('ID of the file to copy.'),
         name: z
@@ -271,20 +275,21 @@ export function registerWriteTools(server: McpServer): void {
     async ({ fileId, name, destinationFolderId }) =>
       toToolResult(
         withDriveError(
-        async () => {
-          const drive = getDriveClient();
-          const requestBody: drive_v3.Schema$File = {};
-          if (name !== undefined) requestBody.name = name;
-          if (destinationFolderId !== undefined) requestBody.parents = [destinationFolderId];
+          async () => {
+            const drive = getDriveClient();
+            const requestBody: drive_v3.Schema$File = {};
+            if (name !== undefined) requestBody.name = name;
+            if (destinationFolderId !== undefined) requestBody.parents = [destinationFolderId];
 
-          const res = await drive.files.copy({
-            fileId,
-            requestBody,
-            fields: FILE_FIELDS,
-          });
-          return res.data;
-        },
-        (file) => formatFile(file),
-      )),
+            const res = await drive.files.copy({
+              fileId,
+              requestBody,
+              fields: FILE_FIELDS,
+            });
+            return res.data;
+          },
+          (file) => formatFile(file),
+        ),
+      ),
   );
 }
