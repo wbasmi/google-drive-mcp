@@ -11,7 +11,7 @@ import {
   registerReadTools,
   registerWriteTools,
   registerSyncTools,
-} from './tools/index.js';
+} from './tools';
 
 const server = new McpServer({
   name: 'google-drive',
