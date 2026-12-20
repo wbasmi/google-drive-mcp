@@ -92,6 +92,104 @@ What to expect:
 > credentials file elsewhere, or `TOKEN_PATH` to change where the token is
 > stored. Defaults are `./credentials.json` and `~/.google-drive-mcp/token.json`.
 
+### Credentials from the environment (optional)
+
+The server can take its credentials from environment variables, for places
+where `credentials.json` and `token.json` do not exist. It checks three sources
+and uses the first one it finds:
+
+| Order | Source | Refreshes itself |
+|---|---|---|
+| 1 | `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET` and `GOOGLE_DRIVE_REFRESH_TOKEN`, all three | Yes |
+| 2 | `GOOGLE_DRIVE_ACCESS_TOKEN` | No |
+| 3 | `credentials.json` and `token.json` | Yes |
+
+With either environment source, the server reads neither file and writes
+nothing to disk. An empty or whitespace-only value is treated as unset. If only
+one or two of the three refresh variables are set, the server reports which are
+missing and does not fall back to another source.
+
+**Refresh credentials (recommended).** After `npm run setup-auth`, print the
+three lines to set:
+
+```bash
+npm run --silent print-env
+```
+
+```
+GOOGLE_DRIVE_CLIENT_ID=...
+GOOGLE_DRIVE_CLIENT_SECRET=...
+GOOGLE_DRIVE_REFRESH_TOKEN=...
+```
+
+Together these values give full access to your Google Drive for as long as the
+refresh token lives, so set them only where you trust everyone who can read
+them. The refresh token lasts 7 days while the OAuth app is in *Testing* mode
+(see [Troubleshooting](#troubleshooting)).
+
+**Access token only.** If you already have a Google OAuth access token with the
+Drive scope, set it in `GOOGLE_DRIVE_ACCESS_TOKEN`. The server cannot refresh
+it. Access tokens last about an hour. When Drive calls fail with
+`Google rejected the access token`, set a fresh token and restart the server.
+
+In an MCP client config, the variables go in the server's `env` block:
+
+```json
+{
+  "mcpServers": {
+    "google-drive": {
+      "command": "node",
+      "args": ["/absolute/path/to/google-drive-mcp/dist/index.js"],
+      "env": {
+        "GOOGLE_DRIVE_CLIENT_ID": "<client-id>",
+        "GOOGLE_DRIVE_CLIENT_SECRET": "<client-secret>",
+        "GOOGLE_DRIVE_REFRESH_TOKEN": "<refresh-token>"
+      }
+    }
+  }
+}
+```
+
+### Claude Code cloud sessions
+
+A cloud session runs in a fresh VM that holds only the cloned repo, so it has no
+token files and no MCP servers from your machine. To use this server there:
+
+1. **Create an environment** (Environment → New Environment) and paste the three
+   lines from `npm run --silent print-env` into **Environment variables**.
+   Anyone who can use the environment can read them.
+2. **Install the server** with the environment's **Setup script**:
+
+   ```bash
+   git clone --depth 1 https://github.com/<owner>/google-drive-mcp.git /opt/google-drive-mcp
+   cd /opt/google-drive-mcp && npm ci && npm run build
+   ```
+
+3. **Register it** in a `.mcp.json` committed to the repo the session opens.
+   Cloud sessions load MCP servers only from that file:
+
+   ```json
+   {
+     "mcpServers": {
+       "google-drive": {
+         "command": "node",
+         "args": ["/opt/google-drive-mcp/dist/index.js"],
+         "env": {
+           "GOOGLE_DRIVE_CLIENT_ID": "${GOOGLE_DRIVE_CLIENT_ID}",
+           "GOOGLE_DRIVE_CLIENT_SECRET": "${GOOGLE_DRIVE_CLIENT_SECRET}",
+           "GOOGLE_DRIVE_REFRESH_TOKEN": "${GOOGLE_DRIVE_REFRESH_TOKEN}"
+         }
+       }
+     }
+   }
+   ```
+
+4. **Start a session** with that environment, run `/mcp`, and check that
+   `google-drive` is connected.
+
+Keep the environment's network access on its default: the server needs
+`*.googleapis.com`, which that default allows.
+
 ---
 
 ## Build
@@ -160,6 +258,7 @@ Restart Claude Code (or reload the window) to pick up the new server.
 | `npm run dev`         | Run the server from TypeScript via `tsx` — no build step needed.    |
 | `npm run build`       | Compile to `dist/index.js` with `tsup`.                             |
 | `npm run setup-auth`  | Run the one-time OAuth flow to store a token.                       |
+| `npm run print-env`   | Print the stored credentials as environment variable lines.         |
 | `npm run inspector`   | Launch the MCP Inspector against the built server.                  |
 | `npm test`            | Run the test suite with `vitest`.                                   |
 
@@ -242,6 +341,15 @@ While your OAuth consent screen is in *Testing* mode, refresh tokens issued to
 external users expire after 7 days. Re-run `npm run setup-auth` to get a fresh
 token. To make tokens long-lived, publish the app (move it to *In production*)
 on the OAuth consent screen.
+
+**`Google rejected the access token`.**
+The token in `GOOGLE_DRIVE_ACCESS_TOKEN` has expired or lacks the Drive scope.
+Set a fresh token and restart the server.
+
+**`Google rejected the refresh token`.**
+The token in `GOOGLE_DRIVE_REFRESH_TOKEN` has expired or been revoked. Run
+`npm run setup-auth`, then `npm run print-env`, set the new value and restart
+the server.
 
 **No `refresh_token` returned during setup.**
 Google only returns a refresh token on first consent. If `setup-auth` warns that
