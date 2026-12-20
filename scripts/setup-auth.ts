@@ -45,6 +45,10 @@ async function main(): Promise<void> {
 
   saveToken(tokens);
   console.log('\nSuccess! Token saved. You can now run the MCP server.');
+  console.log(
+    'To run it where these files do not exist, such as a cloud environment, ' +
+      'run `npm run print-env` and set the lines it prints as environment variables.',
+  );
   process.exit(0);
 }
 
